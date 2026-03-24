@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Математичний пазл: Знайди пару</title>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Comic Sans MS', cursive, sans-serif;
+            background-color: #fffde7;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            margin: 0;
+            padding: 2vh 2vw;
+            height: 100vh; /* Жорстко фіксуємо висоту екрана */
+            overflow: hidden; /* Забороняємо будь-яку прокрутку */
+        }
+        
+        .header {
+            flex: 0 0 auto;
+            text-align: center;
+            margin-bottom: 2vh;
+        }
+
+        h1 {
+            color: #f57f17;
+            font-size: 4vh; /* Розмір шрифту залежить від висоти екрана */
+            margin: 0 0 1vh 0;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.1);
+        }
+        
+        p.subtitle {
+            font-size: 2.5vh;
+            color: #5d4037;
+            margin: 0;
+        }
+
+        #level-indicator {
+            display: inline-block;
+            background: #ffecb3;
+            color: #e65100;
+            font-size: 2vh;
+            font-weight: bold;
+            padding: 0.5vh 2vw;
+            border-radius: 15px;
+            margin-top: 1vh;
+        }
+        
+        .puzzle-container {
+            flex: 1 1 auto;
+            max-height: 75vh; /* Пазл займає максимум 75% висоти екрана */
+            aspect-ratio: 4 / 3; /* Зберігаємо ідеальні пропорції для 12 карток */
+            
+            background-size: cover;
+            background-position: center;
+            
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            grid-template-rows: repeat(3, 1fr);
+            
+            border: 0.8vh solid #795548;
+            border-radius: 2vh;
+            box-shadow: 0 2vh 4vh rgba(0,0,0,0.4);
+            overflow: hidden; 
+        }
+
+        .card {
+            width: 100%;
+            height: 100%;
+            background-color: transparent;
+            perspective: 1000px;
+            cursor: pointer;
+        }
+        
+        .card-inner {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            text-align: center;
+            transition: transform 0.6s, opacity 0.5s;
+            transform-style: preserve-3d;
+        }
+
+        .card.hidden .card-inner {
+            opacity: 0;
+            pointer-events: none; 
+        }
+
+        .card.flip .card-inner {
+            transform: rotateY(180deg);
+        }
+
+        .card-front, .card-back {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            border: 0.3vh solid #fff; 
+        }
+
+        .card-front {
+            background: linear-gradient(135deg, #4fc3f7, #0288d1);
+            color: white;
+            font-size: 6vh;
+        }
+
+        .card-back {
+            background-color: #c8e6c9;
+            color: #1b5e20;
+            transform: rotateY(180deg);
+            white-space: nowrap; 
+            font-size: 4.5vh; /* Вираз точно влізе в 1 рядок */
+            padding: 1vw;
+        }
+
+        .card.matched .card-back {
+            background-color: #81c784;
+            color: white;
+            border-color: #4caf50;
+        }
+
+        /* Екран повідомлень */
+        #overlay {
+            display: none;
+            position: fixed;
+            top: 0; left: 0;
+            width: 100vw; height: 100vh;
+            background: rgba(0, 0, 0, 0.7);
+            z-index: 9999;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+        }
+        .message-box {
+            background: white;
+            padding: 5vh 5vw;
+            border-radius: 4vh;
+            text-align: center;
+            animation: popIn 0.5s ease-out;
+        }
+        @keyframes popIn {
+            0% { transform: scale(0.5); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .message-title {
+            font-size: 6vh;
+            color: #d32f2f;
+            margin: 0 0 3vh 0;
+        }
+        .action-btn {
+            font-size: 3vh;
+            font-family: 'Comic Sans MS', cursive, sans-serif;
+            background-color: #ff9800;
+            color: white;
+            border: none;
+            padding: 2vh 4vw;
+            border-radius: 3vh;
+            cursor: pointer;
+            box-shadow: 0 1vh 2vh rgba(0,0,0,0.2);
+            transition: transform 0.1s;
+        }
+        .action-btn:active {
+            transform: scale(0.95);
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1>🧩 Відкрий таємний малюнок!</h1>
+        <p class="subtitle">Знайди пару: вираз та правильну відповідь</p>
+        <div id="level-indicator">Рівень 1 з 3</div>
+    </div>
+
+    <div class="puzzle-container" id="game-board"></div>
+
+    <div id="overlay">
+        <div class="message-box">
+            <h2 class="message-title" id="overlay-text">🎉 Ура! Картинку відкрито! 🎉</h2>
+            <button class="action-btn" id="next-btn" onclick="nextLevel()">Наступний рівень ➡️</button>
+        </div>
+    </div>
+
+    <script>
+        // БАЗА ДАНИХ: 3 Рівні з різними картинками та виразами
+        const levelsData = [
+            {
+                bg: "url('https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?q=80&w=900&auto=format&fit=crop')", // Кошеня
+                cards: [
+                    { id: 1, text: "4 + 3" }, { id: 1, text: "7" },
+                    { id: 2, text: "9 - 4" }, { id: 2, text: "5" },
+                    { id: 3, text: "6 + 4" }, { id: 3, text: "10" },
+                    { id: 4, text: "8 - 2" }, { id: 4, text: "6" },
+                    { id: 5, text: "2 + 6" }, { id: 5, text: "8" },
+                    { id: 6, text: "5 - 2" }, { id: 6, text: "3" }
+                ]
+            },
+            {
+                bg: "url('https://images.unsplash.com/photo-1583337130417-3346a1be7dee?q=80&w=900&auto=format&fit=crop')", // Щеня
+                cards: [
+                    { id: 1, text: "10 - 5" }, { id: 1, text: "5" },
+                    { id: 2, text: "7 + 2" }, { id: 2, text: "9" },
+                    { id: 3, text: "8 - 4" }, { id: 3, text: "4" },
+                    { id: 4, text: "6 + 1" }, { id: 4, text: "7" },
+                    { id: 5, text: "9 - 3" }, { id: 5, text: "6" },
+                    { id: 6, text: "5 + 5" }, { id: 6, text: "10" }
+                ]
+            },
+            {
+                bg: "url('https://images.unsplash.com/photo-1507146426996-ef05306b995a?q=80&w=900&auto=format&fit=crop')", // Цуценя далматинця
+                cards: [
+                    { id: 1, text: "3 + 5" }, { id: 1, text: "8" },
+                    { id: 2, text: "10 - 1" }, { id: 2, text: "9" },
+                    { id: 3, text: "4 + 6" }, { id: 3, text: "10" },
+                    { id: 4, text: "7 - 5" }, { id: 4, text: "2" },
+                    { id: 5, text: "9 - 6" }, { id: 5, text: "3" },
+                    { id: 6, text: "8 - 7" }, { id: 6, text: "1" }
+                ]
+            }
+        ];
+
+        let currentLevel = 0;
+        let board = document.getElementById('game-board');
+        let firstCard = null;
+        let secondCard = null;
+        let lockBoard = false;
+        let matchedPairs = 0;
+        let cardsArray = [];
+
+        function smartShuffle(array) {
+            let isValid = false;
+            let safetyCounter = 0;
+
+            while (!isValid && safetyCounter < 1000) {
+                for (let i = array.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [array[i], array[j]] = [array[j], array[i]];
+                }
+                isValid = true;
+                safetyCounter++;
+
+                for (let i = 0; i < array.length; i++) {
+                    if (i % 4 !== 3 && array[i].id === array[i + 1].id) { isValid = false; break; }
+                    if (i + 4 < array.length && array[i].id === array[i + 4].id) { isValid = false; break; }
+                }
+            }
+        }
+
+        function loadLevel() {
+            board.innerHTML = ""; // Очищаємо поле
+            matchedPairs = 0;
+            resetBoard();
+            
+            const levelData = levelsData[currentLevel];
+            cardsArray = [...levelData.cards]; // Копіюємо масив карток
+            
+            // Встановлюємо фон та текст індикатора
+            board.style.backgroundImage = levelData.bg;
+            document.getElementById('level-indicator').innerText = `Рівень ${currentLevel + 1} з ${levelsData.length}`;
+
+            smartShuffle(cardsArray);
+            
+            cardsArray.forEach((item) => {
+                const card = document.createElement('div');
+                card.classList.add('card');
+                card.dataset.id = item.id;
+
+                card.innerHTML = `
+                    <div class="card-inner">
+                        <div class="card-front">❓</div>
+                        <div class="card-back">${item.text}</div>
+                    </div>
+                `;
+                
+                card.addEventListener('click', flipCard);
+                board.appendChild(card);
+            });
+        }
+
+        function flipCard() {
+            if (lockBoard) return;
+            if (this === firstCard) return;
+
+            this.classList.add('flip');
+
+            if (!firstCard) {
+                firstCard = this;
+                return;
+            }
+
+            secondCard = this;
+            checkForMatch();
+        }
+
+        function checkForMatch() {
+            let isMatch = firstCard.dataset.id === secondCard.dataset.id;
+
+            if (isMatch) {
+                disableCards();
+            } else {
+                unflipCards();
+            }
+        }
+
+        function disableCards() {
+            lockBoard = true; 
+
+            firstCard.classList.add('matched');
+            secondCard.classList.add('matched');
+
+            firstCard.removeEventListener('click', flipCard);
+            secondCard.removeEventListener('click', flipCard);
+
+            let card1 = firstCard;
+            let card2 = secondCard;
+
+            setTimeout(() => {
+                card1.classList.add('hidden');
+                card2.classList.add('hidden');
+                
+                matchedPairs++;
+                
+                if (matchedPairs === cardsArray.length / 2) {
+                    setTimeout(() => {
+                        showWinScreen();
+                    }, 1000);
+                }
+                
+                resetBoard(); 
+            }, 1000);
+        }
+
+        function unflipCards() {
+            lockBoard = true;
+            setTimeout(() => {
+                firstCard.classList.remove('flip');
+                secondCard.classList.remove('flip');
+                resetBoard();
+            }, 1500); 
+        }
+
+        function resetBoard() {
+            [firstCard, secondCard, lockBoard] = [null, null, false];
+        }
+
+        function showWinScreen() {
+            const overlay = document.getElementById('overlay');
+            const overlayText = document.getElementById('overlay-text');
+            const nextBtn = document.getElementById('next-btn');
+
+            overlay.style.display = 'flex';
+
+            if (currentLevel < levelsData.length - 1) {
+                overlayText.innerText = "🎉 Картинку відкрито!";
+                nextBtn.innerText = "Наступний рівень ➡️";
+                nextBtn.onclick = () => {
+                    overlay.style.display = 'none';
+                    currentLevel++;
+                    loadLevel();
+                };
+            } else {
+                overlayText.innerText = "🏆 Всі рівні пройдено!";
+                nextBtn.innerText = "🔄 Грати знову";
+                nextBtn.onclick = () => {
+                    overlay.style.display = 'none';
+                    currentLevel = 0;
+                    loadLevel();
+                };
+            }
+        }
+
+        // Запуск гри
+        loadLevel();
+    </script>
+</body>
+</html>
